@@ -46,6 +46,9 @@ This runs:
 - wheel and source distribution builds
 - Twine package metadata validation
 
+CI also runs CodeQL and Google OSV-Scanner across the repository and resolved
+Python dependencies on every push, pull request, and weekly schedule.
+
 The test suite is offline and must never require a real token. API tests should
 use `httpx.MockTransport`; tool tests should use small fake services.
 
