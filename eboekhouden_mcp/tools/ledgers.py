@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import datetime
 from typing import TYPE_CHECKING, Any
 
-from pydantic import Field
+from pydantic import Field, model_validator
+from typing_extensions import Self
 
 from eboekhouden.models.ledger import CreateLedger, PatchLedger
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    STRING_FILTER_HELP,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -16,9 +23,12 @@ if TYPE_CHECKING:
 class ListLedgersInput(PaginatedInput):
     """Input schema for list_ledgers tool."""
 
-    code: str | None = Field(default=None, description="Filter by ledger code")
-    category: str | None = Field(
-        default=None, description="Filter by category (BAL, VW, etc.)"
+    code: StringFilterArg | None = Field(
+        default=None, description=f"Filter by ledger code. {STRING_FILTER_HELP}"
+    )
+    category: StringFilterArg | None = Field(
+        default=None,
+        description=f"Filter by category (BAL, VW, etc.). {STRING_FILTER_HELP}",
     )
 
 
@@ -30,13 +40,13 @@ class ListLedgersTool(BaseTool):
     input_schema = ListLedgersInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.ledgers.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            code=arguments.get("code"),
-            category=arguments.get("category"),
+            code=to_filter(arguments.get("code")),
+            category=to_filter(arguments.get("category")),
         )
         return {
             "count": result.count,
@@ -47,7 +57,7 @@ class ListLedgersTool(BaseTool):
 class GetLedgerInput(ToolSchema):
     """Input schema for get_ledger tool."""
 
-    id: int = Field(description="Ledger ID")
+    id: int = Field(ge=1, description="Ledger ID")
 
 
 class GetLedgerTool(BaseTool):
@@ -58,7 +68,7 @@ class GetLedgerTool(BaseTool):
     input_schema = GetLedgerInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         ledger = client.ledgers.get(arguments["id"])
         return ledger.model_dump()
@@ -80,7 +90,7 @@ class CreateLedgerTool(BaseTool):
     input_schema = CreateLedgerInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         ledger_data = CreateLedger(
             code=arguments["code"],
@@ -94,7 +104,7 @@ class CreateLedgerTool(BaseTool):
 class UpdateLedgerInput(ToolSchema):
     """Input schema for update_ledger tool."""
 
-    id: int = Field(description="Ledger ID to update")
+    id: int = Field(ge=1, description="Ledger ID to update")
     code: str | None = Field(default=None, description="Ledger code")
     description: str | None = Field(default=None, description="Ledger description")
 
@@ -107,9 +117,9 @@ class UpdateLedgerTool(BaseTool):
     input_schema = UpdateLedgerInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        ledger_id = arguments.pop("id")
+        ledger_id = arguments["id"]
         ledger_data = PatchLedger(
             code=arguments.get("code"),
             description=arguments.get("description"),
@@ -118,19 +128,34 @@ class UpdateLedgerTool(BaseTool):
         return {"success": True, "id": ledger_id}
 
 
-class GetLedgerBalanceInput(ToolSchema):
-    """Input schema for get_ledger_balance tool."""
+def _coerce_date(value: datetime.date | str | None) -> datetime.date | None:
+    if value is None or isinstance(value, datetime.date):
+        return value
+    return datetime.date.fromisoformat(value)
 
-    id: int = Field(description="Ledger ID")
+
+class _LedgerDateRangeInput(ToolSchema):
     cost_center_id: int | None = Field(
-        default=None, description="Filter by cost center ID"
+        default=None, ge=1, description="Filter by cost center ID"
     )
-    from_date: str | None = Field(
+    from_date: datetime.date | None = Field(
         default=None, description="Start date for period balance (YYYY-MM-DD)"
     )
-    to_date: str | None = Field(
-        default=None, description="End date for balance (YYYY-MM-DD)"
+    to_date: datetime.date | None = Field(
+        default=None, description="End date for balance, inclusive (YYYY-MM-DD)"
     )
+
+    @model_validator(mode="after")
+    def validate_date_range(self) -> Self:
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise ValueError("from_date must be on or before to_date")
+        return self
+
+
+class GetLedgerBalanceInput(_LedgerDateRangeInput):
+    """Input schema for get_ledger_balance tool."""
+
+    id: int = Field(ge=1, description="Ledger ID")
 
 
 class GetLedgerBalanceTool(BaseTool):
@@ -141,21 +166,41 @@ class GetLedgerBalanceTool(BaseTool):
     input_schema = GetLedgerBalanceInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        import datetime
-
-        from_date = None
-        to_date = None
-        if arguments.get("from_date"):
-            from_date = datetime.date.fromisoformat(arguments["from_date"])
-        if arguments.get("to_date"):
-            to_date = datetime.date.fromisoformat(arguments["to_date"])
-
         balance = client.ledgers.get_balance(
             arguments["id"],
             cost_center_id=arguments.get("cost_center_id"),
-            from_date=from_date,
-            to_date=to_date,
+            from_date=_coerce_date(arguments.get("from_date")),
+            to_date=_coerce_date(arguments.get("to_date")),
         )
         return balance.model_dump()
+
+
+class GetLedgerBalancesInput(_LedgerDateRangeInput):
+    """Input schema for get_ledger_balances tool."""
+
+
+class GetLedgerBalancesTool(BaseTool):
+    """Get the balances of all ledger accounts in one call."""
+
+    name = "get_ledger_balances"
+    description = (
+        "Get the balance of every ledger account in one call (code, type, balance), "
+        "optionally filtered by cost center and date range. Prefer this over "
+        "calling get_ledger_balance per ledger"
+    )
+    input_schema = GetLedgerBalancesInput
+
+    async def execute(
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        result = client.ledgers.get_balances(
+            cost_center_id=arguments.get("cost_center_id"),
+            from_date=_coerce_date(arguments.get("from_date")),
+            to_date=_coerce_date(arguments.get("to_date")),
+        )
+        return {
+            "count": result.count,
+            "items": [item.model_dump() for item in result.items],
+        }

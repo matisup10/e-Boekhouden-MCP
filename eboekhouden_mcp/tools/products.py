@@ -8,6 +8,11 @@ from pydantic import Field
 
 from eboekhouden.models.product import CreateProduct, PatchProduct
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    STRING_FILTER_HELP,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -16,9 +21,11 @@ if TYPE_CHECKING:
 class ListProductsInput(PaginatedInput):
     """Input schema for list_products tool."""
 
-    code: str | None = Field(default=None, description="Filter by product code")
-    group_code: str | None = Field(
-        default=None, description="Filter by product group code"
+    code: StringFilterArg | None = Field(
+        default=None, description=f"Filter by product code. {STRING_FILTER_HELP}"
+    )
+    group_code: StringFilterArg | None = Field(
+        default=None, description=f"Filter by product group code. {STRING_FILTER_HELP}"
     )
 
 
@@ -32,13 +39,13 @@ class ListProductsTool(BaseTool):
     input_schema = ListProductsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.products.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            code=arguments.get("code"),
-            group_code=arguments.get("group_code"),
+            code=to_filter(arguments.get("code")),
+            group_code=to_filter(arguments.get("group_code")),
         )
         return {
             "count": result.count,
@@ -60,7 +67,7 @@ class GetProductTool(BaseTool):
     input_schema = GetProductInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         product = client.products.get(arguments["id"])
         return product.model_dump()
@@ -94,7 +101,7 @@ class CreateProductTool(BaseTool):
     input_schema = CreateProductInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         product_data = CreateProduct(
             code=arguments["code"],
@@ -136,9 +143,9 @@ class UpdateProductTool(BaseTool):
     input_schema = UpdateProductInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        product_id = arguments.pop("id")
+        product_id = arguments["id"]
         product_data = PatchProduct(
             code=arguments.get("code"),
             description=arguments.get("description"),
@@ -168,7 +175,7 @@ class DeleteProductTool(BaseTool):
     input_schema = DeleteProductInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         client.products.delete(arguments["id"])
         return {"success": True, "id": arguments["id"]}
@@ -186,7 +193,7 @@ class ListProductGroupsTool(BaseTool):
     input_schema = ListProductGroupsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.products.list_groups(
             limit=arguments.get("limit"),

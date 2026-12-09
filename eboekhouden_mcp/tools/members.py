@@ -8,6 +8,11 @@ from pydantic import Field
 
 from eboekhouden.models.member import CreateMember
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    STRING_FILTER_HELP,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -16,12 +21,18 @@ if TYPE_CHECKING:
 class ListMembersInput(PaginatedInput):
     """Input schema for list_members tool."""
 
-    member_number: str | None = Field(
-        default=None, description="Filter by member number"
+    member_number: StringFilterArg | None = Field(
+        default=None, description=f"Filter by member number. {STRING_FILTER_HELP}"
     )
-    name: str | None = Field(default=None, description="Filter by name")
-    email: str | None = Field(default=None, description="Filter by email")
-    city: str | None = Field(default=None, description="Filter by city")
+    name: StringFilterArg | None = Field(
+        default=None, description=f"Filter by name. {STRING_FILTER_HELP}"
+    )
+    email: StringFilterArg | None = Field(
+        default=None, description=f"Filter by email. {STRING_FILTER_HELP}"
+    )
+    city: StringFilterArg | None = Field(
+        default=None, description=f"Filter by city. {STRING_FILTER_HELP}"
+    )
 
 
 class ListMembersTool(BaseTool):
@@ -32,15 +43,15 @@ class ListMembersTool(BaseTool):
     input_schema = ListMembersInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.members.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            member_number=arguments.get("member_number"),
-            name=arguments.get("name"),
-            email=arguments.get("email"),
-            city=arguments.get("city"),
+            member_number=to_filter(arguments.get("member_number")),
+            name=to_filter(arguments.get("name")),
+            email=to_filter(arguments.get("email")),
+            city=to_filter(arguments.get("city")),
         )
         return {
             "count": result.count,
@@ -62,7 +73,7 @@ class GetMemberTool(BaseTool):
     input_schema = GetMemberInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         member = client.members.get(arguments["id"])
         return member.model_dump()
@@ -110,7 +121,7 @@ class CreateMemberTool(BaseTool):
     input_schema = CreateMemberInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         member_data = CreateMember(
             name=arguments["name"],
@@ -144,7 +155,7 @@ class DeleteMemberTool(BaseTool):
     input_schema = DeleteMemberInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         client.members.delete(arguments["id"])
         return {"success": True, "id": arguments["id"]}

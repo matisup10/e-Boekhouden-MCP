@@ -42,7 +42,7 @@ class BaseTool(ABC):
 
     @abstractmethod
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         """Execute the tool with the given arguments.
 
@@ -53,7 +53,6 @@ class BaseTool(ABC):
         Returns:
             The tool result as a dictionary
         """
-        pass
 
     def get_schema(self) -> dict[str, Any]:
         """Get the JSON schema for this tool's input parameters."""

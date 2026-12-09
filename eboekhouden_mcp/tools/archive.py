@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import mimetypes
 import os
@@ -55,8 +56,11 @@ class SendFileToDigitalArchiveTool(BaseTool):
     )
     input_schema = SendFileToDigitalArchiveInput
 
+    def __init__(self, archive_root: Path | None = None) -> None:
+        self._archive_root = archive_root
+
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         file_path = Path(arguments["file_path"]).expanduser()
         invoice_number = _clean_text(arguments.get("invoice_number")) or "unknown"
@@ -73,7 +77,7 @@ class SendFileToDigitalArchiveTool(BaseTool):
             "warning": _api_limitation_warning(),
         }
 
-        archive_root = _configured_archive_root()
+        archive_root = self._archive_root or _configured_archive_root()
         if archive_root is None:
             result["error"] = (
                 "Archive access is not configured. Set "
@@ -133,20 +137,22 @@ class SendFileToDigitalArchiveTool(BaseTool):
         file_data = file_path.read_bytes()
 
         try:
-            with httpx.Client(timeout=30.0) as http:
-                access_token = _get_graph_access_token(http, config)
-                _send_graph_archive_email(
-                    http,
-                    access_token=access_token,
-                    config=config,
-                    archive_filename=archive_filename,
-                    content_type=content_type,
-                    file_data=file_data,
-                    invoice_number=invoice_number,
-                    vendor_name=vendor_name,
-                )
-        except Exception as exc:
-            result["error"] = f"Graph archive send failed: {exc}"
+            await asyncio.to_thread(
+                _deliver_archive_email,
+                config=config,
+                archive_filename=archive_filename,
+                content_type=content_type,
+                file_data=file_data,
+                invoice_number=invoice_number,
+                vendor_name=vendor_name,
+            )
+        except httpx.HTTPStatusError as exc:
+            result["error"] = (
+                f"Graph archive send failed (HTTP {exc.response.status_code})"
+            )
+            return result
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            result["error"] = f"Graph archive send failed ({type(exc).__name__})"
             return result
 
         result["sent"] = True
@@ -215,6 +221,29 @@ def _read_env_file_value(env_file: Path, name: str) -> str:
             raw_value = raw_value[1:-1]
         return raw_value
     return ""
+
+
+def _deliver_archive_email(
+    *,
+    config: dict[str, str],
+    archive_filename: str,
+    content_type: str,
+    file_data: bytes,
+    invoice_number: str,
+    vendor_name: str,
+) -> None:
+    with httpx.Client(timeout=30.0) as http:
+        access_token = _get_graph_access_token(http, config)
+        _send_graph_archive_email(
+            http,
+            access_token=access_token,
+            config=config,
+            archive_filename=archive_filename,
+            content_type=content_type,
+            file_data=file_data,
+            invoice_number=invoice_number,
+            vendor_name=vendor_name,
+        )
 
 
 def _get_graph_access_token(http: httpx.Client, config: dict[str, str]) -> str:

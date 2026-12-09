@@ -124,5 +124,3 @@ class CreatedMember(EBoekhoudenModel):
 
 class MemberList(PaginatedResponse[MemberListItem]):
     """Paginated list of members."""
-
-    pass

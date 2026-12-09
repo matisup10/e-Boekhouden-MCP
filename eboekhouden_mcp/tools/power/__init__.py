@@ -13,13 +13,8 @@ if TYPE_CHECKING:
     from eboekhouden_mcp.tools.base import ToolRegistry
 
 
-def register_power_tools(registry: "ToolRegistry") -> None:
+def register_power_tools(registry: ToolRegistry) -> None:
     """Register every power tool with the given registry."""
-    from eboekhouden_mcp.tools.power.search import (
-        SearchInvoicesTool,
-        SearchMutationsTool,
-        SearchRelationsTool,
-    )
     from eboekhouden_mcp.tools.power.batch import (
         GetInvoicesBatchTool,
         GetMutationsBatchTool,
@@ -32,6 +27,11 @@ def register_power_tools(registry: "ToolRegistry") -> None:
         ProfitLossTool,
         TrialBalanceTool,
         VatSummaryTool,
+    )
+    from eboekhouden_mcp.tools.power.search import (
+        SearchInvoicesTool,
+        SearchMutationsTool,
+        SearchRelationsTool,
     )
 
     # Enriched search

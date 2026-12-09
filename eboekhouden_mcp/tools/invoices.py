@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field
 
 from eboekhouden.models.invoice import CreateInvoice, CreateInvoiceItem
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    DATE_FILTER_HELP,
+    STRING_FILTER_HELP,
+    DateFilterArg,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -16,12 +24,12 @@ if TYPE_CHECKING:
 class ListInvoicesInput(PaginatedInput):
     """Input schema for list_invoices tool."""
 
-    invoice_number: str | None = Field(
-        default=None, description="Filter by invoice number"
+    invoice_number: StringFilterArg | None = Field(
+        default=None, description=f"Filter by invoice number. {STRING_FILTER_HELP}"
     )
     relation_id: int | None = Field(default=None, description="Filter by relation ID")
-    date: str | None = Field(
-        default=None, description="Filter by invoice date (YYYY-MM-DD)"
+    date: DateFilterArg | None = Field(
+        default=None, description=f"Filter by invoice date. {DATE_FILTER_HELP}"
     )
 
 
@@ -35,14 +43,14 @@ class ListInvoicesTool(BaseTool):
     input_schema = ListInvoicesInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.invoices.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            invoice_number=arguments.get("invoice_number"),
+            invoice_number=to_filter(arguments.get("invoice_number")),
             relation_id=arguments.get("relation_id"),
-            date_filter=arguments.get("date"),
+            date_filter=to_filter(arguments.get("date"), "date"),
         )
         return {
             "count": result.count,
@@ -64,7 +72,7 @@ class GetInvoiceTool(BaseTool):
     input_schema = GetInvoiceInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         invoice = client.invoices.get(arguments["id"])
         return invoice.model_dump()
@@ -98,7 +106,7 @@ class CreateInvoiceInput(ToolSchema):
         default=None,
         description="Custom invoice number (auto-generated if not provided)",
     )
-    date: str | None = Field(
+    date: datetime.date | None = Field(
         default=None, description="Invoice date (YYYY-MM-DD, defaults to today)"
     )
     in_ex_vat: Literal["IN", "EX"] | None = Field(
@@ -122,7 +130,7 @@ class CreateInvoiceTool(BaseTool):
     input_schema = CreateInvoiceInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         # Convert item dicts to CreateInvoiceItem models
         items = []
@@ -138,13 +146,23 @@ class CreateInvoiceTool(BaseTool):
                 )
             )
 
+        raw_date = arguments.get("date")
+        invoice_date = (
+            None
+            if raw_date is None
+            else (
+                raw_date
+                if isinstance(raw_date, datetime.date)
+                else datetime.date.fromisoformat(str(raw_date))
+            )
+        )
         invoice_data = CreateInvoice(
             relation_id=arguments["relation_id"],
             term_of_payment=arguments["term_of_payment"],
             template_id=arguments["template_id"],
             items=items,
             invoice_number=arguments.get("invoice_number"),
-            date=arguments.get("date"),
+            date=invoice_date,
             in_ex_vat=arguments.get("in_ex_vat"),
             reference=arguments.get("reference"),
             text=arguments.get("text"),

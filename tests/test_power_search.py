@@ -227,3 +227,22 @@ async def test_search_invoices_hydrate_adds_line_items():
 
     assert invoices.got_ids == [1]
     assert result["items"][0]["items"][0]["description"] == "Widget"
+
+
+async def test_search_mutations_respects_max_fetches():
+    items = [_mut_item(i, 100) for i in range(1, 6)]
+    details = {
+        i: Mutation(id=i, type="2", date="2026-01-05", ledgerId=8000, relationId=99)
+        for i in range(1, 6)
+    }
+    mutations = _FakeService(items, details)
+    client = _FakeClient(mutations=mutations)
+
+    result = await SearchMutationsTool().execute(
+        client, {"relation_id": 42, "max_fetches": 2}
+    )
+
+    assert result["count"] == 0
+    assert result["scanned"] == 2
+    assert result["truncated"] is True
+    assert mutations.got_ids == [1, 2]

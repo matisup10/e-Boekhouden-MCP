@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 
 import httpx
@@ -9,6 +10,7 @@ import pytest
 
 from eboekhouden.client import EBoekhoudenClient, _normalize_session_source
 from eboekhouden.exceptions import AuthenticationError, RateLimitError
+from eboekhouden.filters import StringFilter
 
 
 def test_client_can_be_reused_after_context_manager(monkeypatch) -> None:
@@ -157,3 +159,78 @@ def test_session_failure_does_not_echo_response_body(monkeypatch) -> None:
 
     assert "HTTP 500" in str(exc_info.value)
     assert secret_body not in str(exc_info.value)
+
+
+def test_string_filter_like_is_not_double_encoded(monkeypatch) -> None:
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/v1/session":
+            return httpx.Response(
+                200, json={"token": "session-token", "expiresIn": 3600}
+            )
+        captured_urls.append(str(request.url))
+        return httpx.Response(200, json={"count": 0, "items": []})
+
+    def build_mock_http_client(self: EBoekhoudenClient) -> httpx.Client:
+        return httpx.Client(
+            transport=httpx.MockTransport(handler),
+            base_url=self._config.api_url.rstrip("/"),
+        )
+
+    monkeypatch.setattr(EBoekhoudenClient, "_build_http_client", build_mock_http_client)
+    client = EBoekhoudenClient(
+        secret_token="test-token", api_url="https://example.test"
+    )
+
+    client.relations.list(name=StringFilter.contains("BV"))
+    client.units.list(singular=StringFilter.like("st%"), plural="uren")
+
+    assert "name%5Blike%5D=%25BV%25" in captured_urls[0]
+    assert "%2525" not in captured_urls[0]
+    assert "singular%5Blike%5D=st%25" in captured_urls[1]
+    assert "plural=uren" in captured_urls[1]
+
+
+def test_ledgers_get_balances_hits_bulk_endpoint(monkeypatch) -> None:
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/v1/session":
+            return httpx.Response(
+                200, json={"token": "session-token", "expiresIn": 3600}
+            )
+        seen.append((request.url.path, dict(request.url.params)))
+        return httpx.Response(
+            200,
+            json={
+                "count": 1,
+                "items": [{"code": "1010", "type": "FIN", "balance": "123.45"}],
+            },
+        )
+
+    def build_mock_http_client(self: EBoekhoudenClient) -> httpx.Client:
+        return httpx.Client(
+            transport=httpx.MockTransport(handler),
+            base_url=self._config.api_url.rstrip("/"),
+        )
+
+    monkeypatch.setattr(EBoekhoudenClient, "_build_http_client", build_mock_http_client)
+    client = EBoekhoudenClient(
+        secret_token="test-token", api_url="https://example.test"
+    )
+
+    result = client.ledgers.get_balances(
+        cost_center_id=3,
+        from_date=datetime.date(2025, 1, 1),
+        to_date=datetime.date(2025, 12, 31),
+    )
+
+    assert seen == [
+        (
+            "/v1/ledger/balances",
+            {"costCenterId": "3", "from": "2025-01-01", "to": "2025-12-31"},
+        )
+    ]
+    assert result.count == 1
+    assert result.items[0].code == "1010"

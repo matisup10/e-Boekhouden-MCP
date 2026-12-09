@@ -7,9 +7,11 @@ get_* round-trip per id.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
-from typing import TYPE_CHECKING, Any, Callable
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 
@@ -127,9 +129,9 @@ class GetMutationsBatchTool(BaseTool):
         return _ids_schema("Mutation")
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        return _run_batch(client.mutations.get, arguments)
+        return await asyncio.to_thread(_run_batch, client.mutations.get, arguments)
 
 
 class GetRelationsBatchTool(BaseTool):
@@ -143,9 +145,9 @@ class GetRelationsBatchTool(BaseTool):
         return _ids_schema("Relation")
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        return _run_batch(client.relations.get, arguments)
+        return await asyncio.to_thread(_run_batch, client.relations.get, arguments)
 
 
 class GetInvoicesBatchTool(BaseTool):
@@ -161,6 +163,6 @@ class GetInvoicesBatchTool(BaseTool):
         return _ids_schema("Invoice")
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        return _run_batch(client.invoices.get, arguments)
+        return await asyncio.to_thread(_run_batch, client.invoices.get, arguments)

@@ -22,7 +22,7 @@ class ListAdministrationsTool(BaseTool):
     input_schema = ListAdministrationsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.administrations.list(
             limit=arguments.get("limit"),
@@ -46,7 +46,7 @@ class ListLinkedAdministrationsTool(BaseTool):
     input_schema = ListLinkedAdministrationsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.administrations.list_linked(
             limit=arguments.get("limit"),

@@ -86,10 +86,6 @@ class ProductGroup(EBoekhoudenModel):
 class ProductGroupList(PaginatedResponse[ProductGroup]):
     """Paginated list of product groups."""
 
-    pass
-
 
 class ProductList(PaginatedResponse[ProductListItem]):
     """Paginated list of products."""
-
-    pass

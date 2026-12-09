@@ -8,6 +8,11 @@ from pydantic import Field
 
 from eboekhouden.models.cost_center import CreateCostCenter
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    STRING_FILTER_HELP,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -16,10 +21,13 @@ if TYPE_CHECKING:
 class ListCostCentersInput(PaginatedInput):
     """Input schema for list_cost_centers tool."""
 
-    parent_id: str | None = Field(
-        default=None, description="Filter by parent cost center ID"
+    parent_id: StringFilterArg | None = Field(
+        default=None,
+        description=f"Filter by parent cost center ID. {STRING_FILTER_HELP}",
     )
-    description: str | None = Field(default=None, description="Filter by description")
+    description: StringFilterArg | None = Field(
+        default=None, description=f"Filter by description. {STRING_FILTER_HELP}"
+    )
 
 
 class ListCostCentersTool(BaseTool):
@@ -30,13 +38,13 @@ class ListCostCentersTool(BaseTool):
     input_schema = ListCostCentersInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.cost_centers.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            parent_id=arguments.get("parent_id"),
-            description=arguments.get("description"),
+            parent_id=to_filter(arguments.get("parent_id")),
+            description=to_filter(arguments.get("description")),
         )
         return {
             "count": result.count,
@@ -58,7 +66,7 @@ class GetCostCenterTool(BaseTool):
     input_schema = GetCostCenterInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         cost_center = client.cost_centers.get(arguments["id"])
         return cost_center.model_dump()
@@ -81,7 +89,7 @@ class CreateCostCenterTool(BaseTool):
     input_schema = CreateCostCenterInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         cost_center_data = CreateCostCenter(
             description=arguments["description"],
@@ -105,7 +113,7 @@ class DeleteCostCenterTool(BaseTool):
     input_schema = DeleteCostCenterInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         client.cost_centers.delete(arguments["id"])
         return {"success": True, "id": arguments["id"]}

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Generator, TypeVar
+from collections.abc import Generator
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import httpx
 
@@ -22,13 +23,12 @@ if TYPE_CHECKING:
 
 
 T = TypeVar("T", bound=EBoekhoudenModel)
-P = TypeVar("P", bound=PaginatedResponse)
 
 
 class BaseService:
     """Base service class with common HTTP methods."""
 
-    def __init__(self, client: "EBoekhoudenClient"):
+    def __init__(self, client: EBoekhoudenClient):
         self._client = client
 
     def _request(
@@ -70,7 +70,7 @@ class BaseService:
 
         try:
             data = response.json()
-        except Exception:
+        except ValueError:
             data = {}
 
         code = data.get("code")
@@ -153,7 +153,7 @@ class BaseService:
     def _paginate(
         self,
         path: str,
-        response_model: type[P],
+        response_model: type[PaginatedResponse[T]],
         item_model: type[T],
         limit: int = 100,
         **kwargs: Any,
@@ -170,15 +170,14 @@ class BaseService:
         Yields:
             Individual items from all pages
         """
+        _ = item_model
         offset = 0
         while True:
             params = self._build_params(limit=limit, offset=offset, **kwargs)
             response = self._get(path, params)
-            data = response.json()
-            result = response_model.model_validate(data)
+            result = response_model.model_validate(response.json())
 
-            for item_data in data.get("items", []):
-                yield item_model.model_validate(item_data)
+            yield from result.items
 
             if len(result.items) < limit:
                 break

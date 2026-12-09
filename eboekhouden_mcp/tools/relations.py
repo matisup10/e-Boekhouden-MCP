@@ -8,6 +8,11 @@ from pydantic import Field
 
 from eboekhouden.models.relation import CreateRelation, PatchRelation
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    STRING_FILTER_HELP,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -16,14 +21,25 @@ if TYPE_CHECKING:
 class ListRelationsInput(PaginatedInput):
     """Input schema for list_relations tool."""
 
-    code: str | None = Field(default=None, description="Filter by relation code")
-    type: str | None = Field(
-        default=None, description="Filter by type ('B' for business or 'P' for private)"
+    code: StringFilterArg | None = Field(
+        default=None, description=f"Filter by relation code. {STRING_FILTER_HELP}"
     )
-    email: str | None = Field(default=None, description="Filter by email address")
-    name: str | None = Field(default=None, description="Filter by company name")
-    contact: str | None = Field(default=None, description="Filter by contact name")
-    city: str | None = Field(default=None, description="Filter by city")
+    type: StringFilterArg | None = Field(
+        default=None,
+        description=f"Filter by type ('B' for business or 'P' for private). {STRING_FILTER_HELP}",
+    )
+    email: StringFilterArg | None = Field(
+        default=None, description=f"Filter by email address. {STRING_FILTER_HELP}"
+    )
+    name: StringFilterArg | None = Field(
+        default=None, description=f"Filter by company name. {STRING_FILTER_HELP}"
+    )
+    contact: StringFilterArg | None = Field(
+        default=None, description=f"Filter by contact name. {STRING_FILTER_HELP}"
+    )
+    city: StringFilterArg | None = Field(
+        default=None, description=f"Filter by city. {STRING_FILTER_HELP}"
+    )
 
 
 class ListRelationsTool(BaseTool):
@@ -34,17 +50,17 @@ class ListRelationsTool(BaseTool):
     input_schema = ListRelationsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.relations.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            code=arguments.get("code"),
-            type=arguments.get("type"),
-            email=arguments.get("email"),
-            name=arguments.get("name"),
-            contact=arguments.get("contact"),
-            city=arguments.get("city"),
+            code=to_filter(arguments.get("code")),
+            type=to_filter(arguments.get("type")),
+            email=to_filter(arguments.get("email")),
+            name=to_filter(arguments.get("name")),
+            contact=to_filter(arguments.get("contact")),
+            city=to_filter(arguments.get("city")),
         )
         return {
             "count": result.count,
@@ -66,7 +82,7 @@ class GetRelationTool(BaseTool):
     input_schema = GetRelationInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         relation = client.relations.get(arguments["id"])
         return relation.model_dump()
@@ -123,7 +139,7 @@ class CreateRelationTool(BaseTool):
     input_schema = CreateRelationInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         relation_data = CreateRelation(
             name=arguments["name"],
@@ -179,9 +195,9 @@ class UpdateRelationTool(BaseTool):
     input_schema = UpdateRelationInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        relation_id = arguments.pop("id")
+        relation_id = arguments["id"]
         relation_data = PatchRelation(
             name=arguments["name"],
             type=arguments.get("type"),
@@ -215,7 +231,7 @@ class DeleteRelationTool(BaseTool):
     input_schema = DeleteRelationInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         client.relations.delete(arguments["id"])
         return {"success": True, "id": arguments["id"]}

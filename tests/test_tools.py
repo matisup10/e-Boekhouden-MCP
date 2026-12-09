@@ -75,12 +75,12 @@ class TestRegisterAllTools:
     """Tests for registering all tools."""
 
     def test_registers_all_tools(self):
-        """Test that all tools are registered (37 base + 12 power = 49)."""
+        """Test that all tools are registered (38 base + 12 power = 50)."""
         registry = ToolRegistry()
         register_all_tools(registry)
 
-        # 37 base tools + 12 power tools
-        assert len(registry) == 49
+        # 38 base tools + 12 power tools
+        assert len(registry) == 50
 
     def test_tool_categories(self):
         """Test that tools from all categories are registered."""
@@ -108,7 +108,9 @@ class TestRegisterAllTools:
         side_effect_tools = {
             tool.name
             for tool in registry.list_tools()
-            if tool.name.startswith(("create_", "update_", "delete_", "send_"))
+            if tool.name.startswith(
+                ("create_", "update_", "delete_", "send_", "attach_")
+            )
         }
 
         assert side_effect_tools == WRITE_TOOL_NAMES

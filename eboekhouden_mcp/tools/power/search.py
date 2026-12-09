@@ -7,9 +7,12 @@ fields the API cannot filter server-side (relation/ledger/cost-center/amount).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import asyncio
+import datetime
+from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
+from typing_extensions import Self
 
 from eboekhouden.filters import StringFilter
 from eboekhouden_mcp.tools.base import BaseTool, ToolSchema
@@ -26,6 +29,7 @@ if TYPE_CHECKING:
 
 _SCAN_LIMIT_DEFAULT = 500
 _MAX_DETAILS_DEFAULT = 50
+_MAX_FETCHES_DEFAULT = 200
 
 
 def _like(value: str | None) -> StringFilter | None:
@@ -56,7 +60,7 @@ class SearchRelationsInput(ToolSchema):
     contact: str | None = Field(
         default=None, description="Match contact name (contains)"
     )
-    type: str | None = Field(
+    type: Literal["B", "P"] | None = Field(
         default=None, description="Relation type: 'B' business or 'P' private"
     )
     hydrate: bool = Field(
@@ -65,15 +69,55 @@ class SearchRelationsInput(ToolSchema):
     )
     max_details: int = Field(
         default=_MAX_DETAILS_DEFAULT,
-        description="Max records to hydrate/return (cap guards token cost)",
+        ge=1,
+        le=2000,
+        description="Max records to hydrate/return (1-2000; cap guards token cost)",
     )
     scan_limit: int = Field(
         default=_SCAN_LIMIT_DEFAULT,
-        description="Max candidates pulled from the API before hydration (max 2000)",
+        ge=1,
+        le=2000,
+        description="Max candidates pulled from the API before hydration (1-2000)",
     )
     verbose: bool = Field(
         default=False,
         description="Return raw JSON with all null fields instead of compact output",
+    )
+
+
+def _run_search_relations(
+    client: EBoekhoudenClient, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    verbose = bool(arguments.get("verbose", False))
+    max_details = int(arguments.get("max_details", _MAX_DETAILS_DEFAULT))
+    scan_limit = min(int(arguments.get("scan_limit", _SCAN_LIMIT_DEFAULT)), 2000)
+
+    candidates = client.relations.list(
+        limit=scan_limit,
+        name=_like(arguments.get("name")),
+        email=_like(arguments.get("email")),
+        city=_like(arguments.get("city")),
+        code=_like(arguments.get("code")),
+        contact=_like(arguments.get("contact")),
+        type=arguments.get("type"),
+    ).items
+
+    total = len(candidates)
+    if not arguments.get("hydrate", True):
+        items = [_dump(c, verbose) for c in candidates[:max_details]]
+        truncated = total > max_details or total >= scan_limit
+        return capped_result(
+            items, truncated, total, hint="Raise max_details or narrow filters."
+        )
+
+    selected = candidates[:max_details]
+    items = [_dump(client.relations.get(c.id), verbose) for c in selected]
+    truncated = total > max_details or total >= scan_limit
+    return capped_result(
+        items,
+        truncated,
+        total,
+        hint="More matches than max_details; narrow name/city or raise max_details.",
     )
 
 
@@ -89,39 +133,9 @@ class SearchRelationsTool(BaseTool):
     input_schema = SearchRelationsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        verbose = bool(arguments.get("verbose", False))
-        max_details = int(arguments.get("max_details", _MAX_DETAILS_DEFAULT))
-        scan_limit = min(int(arguments.get("scan_limit", _SCAN_LIMIT_DEFAULT)), 2000)
-
-        candidates = client.relations.list(
-            limit=scan_limit,
-            name=_like(arguments.get("name")),
-            email=_like(arguments.get("email")),
-            city=_like(arguments.get("city")),
-            code=_like(arguments.get("code")),
-            contact=_like(arguments.get("contact")),
-            type=arguments.get("type"),
-        ).items
-
-        total = len(candidates)
-        if not arguments.get("hydrate", True):
-            items = [_dump(c, verbose) for c in candidates[:max_details]]
-            truncated = total > max_details
-            return capped_result(
-                items, truncated, total, hint="Raise max_details or narrow filters."
-            )
-
-        selected = candidates[:max_details]
-        items = [_dump(client.relations.get(c.id), verbose) for c in selected]
-        truncated = total > max_details
-        return capped_result(
-            items,
-            truncated,
-            total,
-            hint="More matches than max_details; narrow name/city or raise max_details.",
-        )
+        return await asyncio.to_thread(_run_search_relations, client, arguments)
 
 
 # --------------------------------------------------------------------------- #
@@ -132,13 +146,17 @@ class SearchRelationsTool(BaseTool):
 class SearchMutationsInput(ToolSchema):
     """Input schema for search_mutations."""
 
-    type: int | None = Field(default=None, description="Mutation type 1-7 (exact)")
-    date_from: str | None = Field(
+    type: int | None = Field(
+        default=None, ge=1, le=7, description="Mutation type 1-7 (exact)"
+    )
+    date_from: datetime.date | None = Field(
         default=None, description="On/after date (YYYY-MM-DD)"
     )
-    date_to: str | None = Field(default=None, description="On/before date (YYYY-MM-DD)")
-    id_from: int | None = Field(default=None, description="Minimum mutation id")
-    id_to: int | None = Field(default=None, description="Maximum mutation id")
+    date_to: datetime.date | None = Field(
+        default=None, description="On/before date (YYYY-MM-DD)"
+    )
+    id_from: int | None = Field(default=None, ge=1, description="Minimum mutation id")
+    id_to: int | None = Field(default=None, ge=1, description="Maximum mutation id")
     description: str | None = Field(
         default=None, description="Match description (contains)"
     )
@@ -147,14 +165,17 @@ class SearchMutationsInput(ToolSchema):
     )
     relation_id: int | None = Field(
         default=None,
+        ge=1,
         description="Only mutations involving this relation (needs detail; forces hydrate)",
     )
     ledger_id: int | None = Field(
         default=None,
+        ge=1,
         description="Only mutations touching this ledger on the header or any line",
     )
     cost_center_id: int | None = Field(
         default=None,
+        ge=1,
         description="Only mutations with a line on this cost center (needs detail; forces hydrate)",
     )
     amount_min: float | None = Field(
@@ -168,14 +189,113 @@ class SearchMutationsInput(ToolSchema):
         description="Include line rows, VAT breakdown, relation and description (list omits these)",
     )
     max_details: int = Field(
-        default=_MAX_DETAILS_DEFAULT, description="Max detailed mutations to return"
+        default=_MAX_DETAILS_DEFAULT,
+        ge=1,
+        le=2000,
+        description="Max detailed mutations to return (1-2000)",
     )
     scan_limit: int = Field(
         default=_SCAN_LIMIT_DEFAULT,
-        description="Max candidates pulled from the API before filtering (max 2000)",
+        ge=1,
+        le=2000,
+        description="Max candidates pulled from the API before filtering (1-2000)",
+    )
+    max_fetches: int = Field(
+        default=_MAX_FETCHES_DEFAULT,
+        ge=1,
+        le=2000,
+        description="Max detail API fetches during scanning (1-2000)",
     )
     verbose: bool = Field(
         default=False, description="Return raw JSON instead of compact output"
+    )
+
+    @model_validator(mode="after")
+    def validate_ranges(self) -> Self:
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from must be on or before date_to")
+        if (
+            self.id_from is not None
+            and self.id_to is not None
+            and self.id_from > self.id_to
+        ):
+            raise ValueError("id_from must be <= id_to")
+        return self
+
+
+def _run_search_mutations(
+    client: EBoekhoudenClient, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    verbose = bool(arguments.get("verbose", False))
+    max_details = int(arguments.get("max_details", _MAX_DETAILS_DEFAULT))
+    scan_limit = min(int(arguments.get("scan_limit", _SCAN_LIMIT_DEFAULT)), 2000)
+    max_fetches = int(arguments.get("max_fetches", _MAX_FETCHES_DEFAULT))
+
+    relation_id = arguments.get("relation_id")
+    ledger_id = arguments.get("ledger_id")
+    cost_center_id = arguments.get("cost_center_id")
+    amount_min = arguments.get("amount_min")
+    amount_max = arguments.get("amount_max")
+
+    candidates = client.mutations.list(
+        limit=scan_limit,
+        type=arguments.get("type"),
+        id_filter=range_int_filter(arguments.get("id_from"), arguments.get("id_to")),
+        description=_like(arguments.get("description")),
+        invoice_number=_like(arguments.get("invoice_number")),
+        date_filter=range_date_filter(
+            arguments.get("date_from"), arguments.get("date_to")
+        ),
+    ).items
+    scan_truncated = len(candidates) >= scan_limit
+
+    # Amount lives on the list item only (the detail model has no top-level amount),
+    # so it is always a cheap list-level prefilter.
+    candidates = apply_filters(
+        candidates,
+        {
+            "amount_min": lambda m: amount_min is None or float(m.amount) >= amount_min,
+            "amount_max": lambda m: amount_max is None or float(m.amount) <= amount_max,
+        },
+    )
+
+    detail_only = relation_id is not None or cost_center_id is not None
+    needs_detail = bool(arguments.get("hydrate", True)) or detail_only
+
+    if not needs_detail:
+        if ledger_id is not None:
+            candidates = [m for m in candidates if m.ledger_id == ledger_id]
+        items = [_dump(m, verbose) for m in candidates[:max_details]]
+        truncated = scan_truncated or len(candidates) > max_details
+        return capped_result(
+            items,
+            truncated,
+            len(candidates),
+            hint="Narrow date range or raise scan_limit/max_details.",
+        )
+
+    out: list[dict[str, Any]] = []
+    scanned = 0
+    output_truncated = False
+    for mutation_item in candidates:
+        if scanned >= max_fetches:
+            output_truncated = True
+            break
+        detail = client.mutations.get(mutation_item.id)
+        scanned += 1
+        if _detail_matches(detail, relation_id, ledger_id, cost_center_id):
+            out.append(_dump(detail, verbose))
+            if len(out) >= max_details:
+                output_truncated = scanned < len(candidates)
+                break
+
+    truncated = scan_truncated or output_truncated
+    return capped_result(
+        out,
+        truncated,
+        len(out),
+        hint="Reached fetch/detail cap before scanning all candidates; narrow filters or raise max_fetches/max_details/scan_limit.",
+        extra={"scanned": scanned},
     )
 
 
@@ -191,81 +311,9 @@ class SearchMutationsTool(BaseTool):
     input_schema = SearchMutationsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        verbose = bool(arguments.get("verbose", False))
-        max_details = int(arguments.get("max_details", _MAX_DETAILS_DEFAULT))
-        scan_limit = min(int(arguments.get("scan_limit", _SCAN_LIMIT_DEFAULT)), 2000)
-
-        relation_id = arguments.get("relation_id")
-        ledger_id = arguments.get("ledger_id")
-        cost_center_id = arguments.get("cost_center_id")
-        amount_min = arguments.get("amount_min")
-        amount_max = arguments.get("amount_max")
-
-        candidates = client.mutations.list(
-            limit=scan_limit,
-            type=arguments.get("type"),
-            id_filter=range_int_filter(
-                arguments.get("id_from"), arguments.get("id_to")
-            ),
-            description=_like(arguments.get("description")),
-            invoice_number=_like(arguments.get("invoice_number")),
-            date_filter=range_date_filter(
-                arguments.get("date_from"), arguments.get("date_to")
-            ),
-        ).items
-        scan_truncated = len(candidates) >= scan_limit
-
-        # Amount lives on the list item only (the detail model has no top-level amount),
-        # so it is always a cheap list-level prefilter.
-        candidates = apply_filters(
-            candidates,
-            {
-                "amount_min": lambda m: (
-                    amount_min is None or float(m.amount) >= amount_min
-                ),
-                "amount_max": lambda m: (
-                    amount_max is None or float(m.amount) <= amount_max
-                ),
-            },
-        )
-
-        detail_only = relation_id is not None or cost_center_id is not None
-        needs_detail = bool(arguments.get("hydrate", True)) or detail_only
-
-        if not needs_detail:
-            if ledger_id is not None:
-                candidates = [m for m in candidates if m.ledger_id == ledger_id]
-            items = [_dump(m, verbose) for m in candidates[:max_details]]
-            truncated = scan_truncated or len(candidates) > max_details
-            return capped_result(
-                items,
-                truncated,
-                len(candidates),
-                hint="Narrow date range or raise scan_limit/max_details.",
-            )
-
-        out: list[dict[str, Any]] = []
-        scanned = 0
-        output_truncated = False
-        for mutation_item in candidates:
-            detail = client.mutations.get(mutation_item.id)
-            scanned += 1
-            if _detail_matches(detail, relation_id, ledger_id, cost_center_id):
-                out.append(_dump(detail, verbose))
-                if len(out) >= max_details:
-                    output_truncated = scanned < len(candidates)
-                    break
-
-        truncated = scan_truncated or output_truncated
-        return capped_result(
-            out,
-            truncated,
-            len(out),
-            hint="Reached max_details before scanning all candidates; narrow filters or raise max_details/scan_limit.",
-            extra={"scanned": scanned},
-        )
+        return await asyncio.to_thread(_run_search_mutations, client, arguments)
 
 
 def _detail_matches(
@@ -284,10 +332,9 @@ def _detail_matches(
         rows = any(row.ledger_id == ledger_id for row in detail.rows)
         if not (header or rows):
             return False
-    if cost_center_id is not None:
-        if not any(row.cost_center_id == cost_center_id for row in detail.rows):
-            return False
-    return True
+    return cost_center_id is None or any(
+        row.cost_center_id == cost_center_id for row in detail.rows
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -302,12 +349,14 @@ class SearchInvoicesInput(ToolSchema):
         default=None, description="Match invoice number (contains)"
     )
     relation_id: int | None = Field(
-        default=None, description="Filter by relation id (exact)"
+        default=None, ge=1, description="Filter by relation id (exact)"
     )
-    date_from: str | None = Field(
+    date_from: datetime.date | None = Field(
         default=None, description="On/after date (YYYY-MM-DD)"
     )
-    date_to: str | None = Field(default=None, description="On/before date (YYYY-MM-DD)")
+    date_to: datetime.date | None = Field(
+        default=None, description="On/before date (YYYY-MM-DD)"
+    )
     amount_min: float | None = Field(
         default=None, description="Minimum invoice total (incl. VAT)"
     )
@@ -319,14 +368,72 @@ class SearchInvoicesInput(ToolSchema):
         description="Fetch line items per invoice (the list already carries header totals, so this defaults off)",
     )
     max_details: int = Field(
-        default=_MAX_DETAILS_DEFAULT, description="Max invoices to return"
+        default=_MAX_DETAILS_DEFAULT,
+        ge=1,
+        le=2000,
+        description="Max invoices to return (1-2000)",
     )
     scan_limit: int = Field(
         default=_SCAN_LIMIT_DEFAULT,
-        description="Max candidates pulled from the API before filtering (max 2000)",
+        ge=1,
+        le=2000,
+        description="Max candidates pulled from the API before filtering (1-2000)",
     )
     verbose: bool = Field(
         default=False, description="Return raw JSON instead of compact output"
+    )
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> Self:
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from must be on or before date_to")
+        return self
+
+
+def _run_search_invoices(
+    client: EBoekhoudenClient, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    verbose = bool(arguments.get("verbose", False))
+    max_details = int(arguments.get("max_details", _MAX_DETAILS_DEFAULT))
+    scan_limit = min(int(arguments.get("scan_limit", _SCAN_LIMIT_DEFAULT)), 2000)
+    amount_min = arguments.get("amount_min")
+    amount_max = arguments.get("amount_max")
+
+    candidates = client.invoices.list(
+        limit=scan_limit,
+        invoice_number=_like(arguments.get("invoice_number")),
+        relation_id=arguments.get("relation_id"),
+        date_filter=range_date_filter(
+            arguments.get("date_from"), arguments.get("date_to")
+        ),
+    ).items
+    scan_truncated = len(candidates) >= scan_limit
+
+    candidates = apply_filters(
+        candidates,
+        {
+            "amount_min": lambda inv: (
+                amount_min is None or float(inv.total_amount) >= amount_min
+            ),
+            "amount_max": lambda inv: (
+                amount_max is None or float(inv.total_amount) <= amount_max
+            ),
+        },
+    )
+    total = len(candidates)
+    selected = candidates[:max_details]
+
+    if arguments.get("hydrate", False):
+        items = [_dump(client.invoices.get(inv.id), verbose) for inv in selected]
+    else:
+        items = [_dump(inv, verbose) for inv in selected]
+
+    truncated = scan_truncated or total > max_details
+    return capped_result(
+        items,
+        truncated,
+        total,
+        hint="Narrow filters or raise max_details/scan_limit.",
     )
 
 
@@ -341,47 +448,6 @@ class SearchInvoicesTool(BaseTool):
     input_schema = SearchInvoicesInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        verbose = bool(arguments.get("verbose", False))
-        max_details = int(arguments.get("max_details", _MAX_DETAILS_DEFAULT))
-        scan_limit = min(int(arguments.get("scan_limit", _SCAN_LIMIT_DEFAULT)), 2000)
-        amount_min = arguments.get("amount_min")
-        amount_max = arguments.get("amount_max")
-
-        candidates = client.invoices.list(
-            limit=scan_limit,
-            invoice_number=_like(arguments.get("invoice_number")),
-            relation_id=arguments.get("relation_id"),
-            date_filter=range_date_filter(
-                arguments.get("date_from"), arguments.get("date_to")
-            ),
-        ).items
-        scan_truncated = len(candidates) >= scan_limit
-
-        candidates = apply_filters(
-            candidates,
-            {
-                "amount_min": lambda inv: (
-                    amount_min is None or float(inv.total_amount) >= amount_min
-                ),
-                "amount_max": lambda inv: (
-                    amount_max is None or float(inv.total_amount) <= amount_max
-                ),
-            },
-        )
-        total = len(candidates)
-        selected = candidates[:max_details]
-
-        if arguments.get("hydrate", False):
-            items = [_dump(client.invoices.get(inv.id), verbose) for inv in selected]
-        else:
-            items = [_dump(inv, verbose) for inv in selected]
-
-        truncated = scan_truncated or total > max_details
-        return capped_result(
-            items,
-            truncated,
-            total,
-            hint="Narrow filters or raise max_details/scan_limit.",
-        )
+        return await asyncio.to_thread(_run_search_invoices, client, arguments)

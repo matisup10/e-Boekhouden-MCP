@@ -59,6 +59,7 @@ packages = ["eboekhouden_mcp", "eboekhouden"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.coverage.run]
@@ -84,3 +85,7 @@ disable_error_code = ["call-arg"]
 
 [tool.ruff]
 target-version = "py310"
+
+[tool.ruff.lint]
+# Pydantic validators raise ValueError (not TypeError), and __all__ is grouped by domain.
+ignore = ["RUF022", "TRY004"]

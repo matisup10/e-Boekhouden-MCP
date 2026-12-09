@@ -1,6 +1,6 @@
 """Email template service for the e-Boekhouden SDK."""
 
-from typing import Generator
+from collections.abc import Generator
 
 from eboekhouden.models.email_template import EmailTemplateList, EmailTemplateListItem
 from eboekhouden.services.base import BaseService

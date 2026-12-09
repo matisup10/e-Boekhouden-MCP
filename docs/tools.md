@@ -1,6 +1,6 @@
 # Tool catalog
 
-The server registers 49 tools. The default surface contains only the 34
+The server registers 50 tools. The default surface contains only the 35
 read-only tools. Enabling writes exposes 14 accounting write tools; enabling the
 archive flag as well exposes the final archive tool.
 
@@ -34,7 +34,7 @@ archive flag as well exposes the final archive tool.
 | Invoices | `list_invoices`, `get_invoice` | `create_invoice` |
 | Mutations | `list_mutations`, `get_mutation`, `list_outstanding_invoices` | `create_mutation` |
 | Products | `list_products`, `get_product`, `list_product_groups` | `create_product`, `update_product`, `delete_product` |
-| Ledgers | `list_ledgers`, `get_ledger`, `get_ledger_balance` | `create_ledger`, `update_ledger` |
+| Ledgers | `list_ledgers`, `get_ledger`, `get_ledger_balance`, `get_ledger_balances` | `create_ledger`, `update_ledger` |
 | Cost centers | `list_cost_centers`, `get_cost_center` | `create_cost_center`, `delete_cost_center` |
 | Members | `list_members`, `get_member` | `create_member`, `delete_member` |
 | Administrations | `list_administrations`, `list_linked_administrations` | - |
@@ -46,7 +46,11 @@ archive flag as well exposes the final archive tool.
 
 - Standard list tools follow the API's `limit` range of 1 through 2000 and a
   non-negative `offset`.
-- Power searches and batch tools cap work to protect API usage and model context.
+- List filter parameters accept either an exact value or an operator object
+  `{"op": ..., "value": ...}` (`eq`/`not_eq`/`like`/`not_like` for strings;
+  `eq`/`not_eq`/`gt`/`gte`/`lt`/`lte`/`range` for numbers and dates).
+- Power searches and batch tools cap scanning and detail fetches to protect API
+  usage and model context.
 - Compact output removes null fields unless verbose output is requested.
 - A truncated result includes a hint describing how to request the next slice.
 - Decimal and date values are serialized as strings where needed for JSON.

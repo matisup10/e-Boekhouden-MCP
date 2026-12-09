@@ -129,10 +129,6 @@ class OutstandingInvoice(EBoekhoudenModel):
 class OutstandingInvoicesList(PaginatedResponse[OutstandingInvoice]):
     """Paginated list of outstanding invoices."""
 
-    pass
-
 
 class MutationList(PaginatedResponse[MutationListItem]):
     """Paginated list of mutations."""
-
-    pass
