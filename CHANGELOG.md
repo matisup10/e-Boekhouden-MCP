@@ -18,9 +18,13 @@ All notable changes to this project are documented here. The format follows
 - Strict MCP input validation for pagination, dates, ranges, enums, invoice
   lines, mutation rows, and batch requests.
 - Rate-limit metadata and one-time expired-session recovery.
-- Coverage, type checking, security scanning, CodeQL, and release artifact checks.
+- Coverage, type checking, security scanning, CodeQL, OSV-Scanner, and release artifact checks.
 
 ### Changed
+
+- Bump runtime and development dependency minimums to OSV-clean releases
+  (`mcp>=1.30.0,<2`, `python-dotenv>=1.2.2,<2`, `pytest>=9.0.3`, `httpx>=0.29.0,<1`,
+  `pydantic>=2.14.0,<3`, `pydantic-settings>=2.15.0,<3`, and updated dev tools).
 
 - Trial balance, profit & loss, and balance sheet reports now use bulk
   `/v1/ledger/balances` with `Decimal` aggregation instead of N+1 per-ledger

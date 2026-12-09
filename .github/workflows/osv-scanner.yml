@@ -1,0 +1,32 @@
+name: OSV-Scanner
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - name: Export resolved dependencies for OSV scan
+        run: python -m pip freeze --exclude-editable > "${RUNNER_TEMP}/requirements-osv.txt"
+      - name: Run OSV-Scanner
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -v "${RUNNER_TEMP}/requirements-osv.txt:/requirements.txt:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1 \
+            scan source -r /src -L requirements.txt:/requirements.txt
