@@ -21,12 +21,30 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
-      - name: Export resolved dependencies for OSV scan
-        run: python -m pip freeze --exclude-editable > "${RUNNER_TEMP}/requirements-osv.txt"
+      - name: Export resolved and minimum dependencies for OSV scan
+        run: |
+          python -m pip freeze --exclude-editable | grep '==' > "${RUNNER_TEMP}/requirements-resolved.txt"
+          python - <<'EOF' > "${RUNNER_TEMP}/requirements-min.txt"
+          import tomllib
+          from pathlib import Path
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          specs = (
+              pyproject["project"]["dependencies"]
+              + pyproject["project"]["optional-dependencies"]["dev"]
+          )
+          for spec in specs:
+              name, rest = spec.split(">=", 1)
+              version = rest.split(",")[0].strip()
+              print(f"{name.strip()}=={version}")
+          EOF
       - name: Run OSV-Scanner
         run: |
           docker run --rm \
             -v "${GITHUB_WORKSPACE}:/src:ro" \
-            -v "${RUNNER_TEMP}/requirements-osv.txt:/requirements.txt:ro" \
-            ghcr.io/google/osv-scanner:v2.7.1 \
-            scan source -r /src -L requirements.txt:/requirements.txt
+            -v "${RUNNER_TEMP}/requirements-resolved.txt:/requirements-resolved.txt:ro" \
+            -v "${RUNNER_TEMP}/requirements-min.txt:/requirements-min.txt:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
+            scan source --no-resolve -r /src \
+            -L requirements.txt:/requirements-resolved.txt \
+            -L requirements.txt:/requirements-min.txt
