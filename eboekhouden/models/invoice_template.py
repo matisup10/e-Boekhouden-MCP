@@ -16,5 +16,3 @@ class InvoiceTemplateListItem(EBoekhoudenModel):
 
 class InvoiceTemplateList(PaginatedResponse[InvoiceTemplateListItem]):
     """Paginated list of invoice templates."""
-
-    pass

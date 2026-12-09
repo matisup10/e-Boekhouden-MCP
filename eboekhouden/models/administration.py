@@ -14,5 +14,3 @@ class AdministrationListItem(EBoekhoudenModel):
 
 class AdministrationList(PaginatedResponse[AdministrationListItem]):
     """Paginated list of administrations."""
-
-    pass

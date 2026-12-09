@@ -38,7 +38,7 @@ or bundled credential.
 | | Behavior |
 |---|---|
 | **Local by design** | Your MCP client launches one local process; no port is opened. |
-| **Read-only first** | 34 search, detail, and reporting tools are available by default. |
+| **Read-only first** | 35 search, detail, and reporting tools are available by default. |
 | **Writes have two locks** | The operator enables writes, then every call requires explicit `confirm: true`. |
 | **Strict inputs** | Unknown fields, invalid pagination, malformed rows, and oversized batches are rejected before API access. |
 | **Official host guard** | Credentials only go to `api.e-boekhouden.nl` unless a trusted custom HTTPS host is deliberately allowed. |
@@ -235,7 +235,7 @@ own Microsoft Graph application. See [archive setup](docs/integrations.md#option
 
 ## Tools
 
-**34 read tools, enabled by default**
+**35 read tools, enabled by default**
 
 - Search and batch detail across relations, mutations, and invoices
 - Trial balance, profit and loss, balance sheet, VAT summary, AR/AP aging, and

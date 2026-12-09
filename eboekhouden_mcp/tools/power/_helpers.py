@@ -7,8 +7,9 @@ Kept dependency-light so each tool stays a small, focused adapter.
 from __future__ import annotations
 
 import datetime
+from collections.abc import Callable, Iterable
 from decimal import Decimal
-from typing import Any, Callable, Iterable
+from typing import Any
 
 from eboekhouden.filters import DateFilter, IntFilter
 
@@ -40,9 +41,7 @@ def _is_empty(value: Any) -> bool:
         return True
     if isinstance(value, str) and value == "":
         return True
-    if isinstance(value, (list, tuple, dict)) and len(value) == 0:
-        return True
-    return False
+    return isinstance(value, (list, tuple, dict)) and len(value) == 0
 
 
 def hydrate(

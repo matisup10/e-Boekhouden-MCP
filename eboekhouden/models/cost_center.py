@@ -39,5 +39,3 @@ class CostCenterCreateResponse(EBoekhoudenModel):
 
 class CostCenterList(PaginatedResponse[CostCenter]):
     """Paginated list of cost centers."""
-
-    pass

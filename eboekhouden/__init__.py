@@ -28,6 +28,8 @@ Example usage:
         result = client.invoices.create(invoice)
 """
 
+from importlib.metadata import PackageNotFoundError, version
+
 from eboekhouden.client import EBoekhoudenClient
 from eboekhouden.config import EBoekhoudenConfig
 from eboekhouden.exceptions import (
@@ -42,7 +44,10 @@ from eboekhouden.exceptions import (
 )
 from eboekhouden.filters import DateFilter, Filter, IntFilter, StringFilter
 
-__version__ = "0.2.0"
+try:
+    __version__ = version("eboekhouden-mcp")
+except PackageNotFoundError:  # pragma: no cover
+    __version__ = "0.2.0"
 
 __all__ = [
     # Client

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+from pydantic import ValidationError
+
 from eboekhouden.models.ledger import LedgerBalance, LedgerListItem
 from eboekhouden.models.mutation import (
     Mutation,
@@ -11,8 +16,10 @@ from eboekhouden.models.mutation import (
     VatAmount,
 )
 from eboekhouden_mcp.tools.power.reports import (
+    ArApAgingInput,
     ArApAgingTool,
     BalanceSheetTool,
+    LedgerTransactionsInput,
     LedgerTransactionsTool,
     ProfitLossTool,
     TrialBalanceTool,
@@ -233,3 +240,73 @@ async def test_ledger_transactions_running_total():
     assert result["count"] == 1
     assert result["total"] == 300.0
     assert result["items"][0]["mutation_id"] == 1
+
+
+async def test_trial_balance_prefers_bulk_get_balances():
+    class _BulkLedgers(_FakeLedgers):
+        def __init__(self, ledgers, balances):
+            super().__init__(ledgers, balances)
+            self.bulk_calls = 0
+
+        def get_balances(self, *, cost_center_id=None, from_date=None, to_date=None):
+            self.bulk_calls += 1
+            return SimpleNamespace(
+                items=list(self._balances.values()), count=len(self._balances)
+            )
+
+    ledgers = [
+        LedgerListItem(id=8000, code="8000", description="Sales", category="VW"),
+        LedgerListItem(id=1000, code="1000", description="Bank", category="BAL"),
+    ]
+    balances = {
+        8000: LedgerBalance(code="8000", type="VW", balance=-500),
+        1000: LedgerBalance(code="1000", type="BAL", balance=500),
+    }
+    fake_ledgers = _BulkLedgers(ledgers, balances)
+    client = _FakeClient(ledgers=fake_ledgers)
+
+    result = await TrialBalanceTool().execute(client, {})
+
+    assert fake_ledgers.bulk_calls == 1
+    assert fake_ledgers.balance_calls == []
+    assert result["grand_total"] == 0.0
+
+
+async def test_ledger_transactions_respects_max_fetches():
+    list_items = [
+        MutationListItem(id=i, type="2", date="2026-01-05", ledgerId=8000, amount=10)
+        for i in range(1, 6)
+    ]
+    details = {
+        i: Mutation(
+            id=i,
+            type="2",
+            date="2026-01-05",
+            ledgerId=8000,
+            rows=[MutationRow(ledgerId=9999, amount=10)],
+        )
+        for i in range(1, 6)
+    }
+    client = _FakeClient(
+        mutations=_FakeMutations(list_items=list_items, details=details)
+    )
+
+    result = await LedgerTransactionsTool().execute(
+        client, {"ledger_id": 4000, "max_fetches": 2}
+    )
+
+    assert result["scanned"] == 2
+    assert result["truncated"] is True
+
+
+def test_report_inputs_reject_invalid_enums_and_bounds():
+    with pytest.raises(ValidationError):
+        ArApAgingInput(cred_deb="X")
+    with pytest.raises(ValidationError):
+        ArApAgingInput(format="xml")
+    with pytest.raises(ValidationError):
+        LedgerTransactionsInput(ledger_id=1, max_fetches=0)
+    with pytest.raises(ValidationError):
+        LedgerTransactionsInput(
+            ledger_id=1, date_from="2026-05-01", date_to="2026-01-01"
+        )

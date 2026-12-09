@@ -1,6 +1,6 @@
 """Cost center service for the e-Boekhouden SDK."""
 
-from typing import Generator
+from collections.abc import Generator
 
 from eboekhouden.filters import Filter
 from eboekhouden.models.cost_center import (

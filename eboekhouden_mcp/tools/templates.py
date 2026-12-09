@@ -7,6 +7,11 @@ from typing import TYPE_CHECKING, Any
 from pydantic import Field
 
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput
+from eboekhouden_mcp.tools.filters import (
+    STRING_FILTER_HELP,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -15,7 +20,9 @@ if TYPE_CHECKING:
 class ListInvoiceTemplatesInput(PaginatedInput):
     """Input schema for list_invoice_templates tool."""
 
-    name: str | None = Field(default=None, description="Filter by template name")
+    name: StringFilterArg | None = Field(
+        default=None, description=f"Filter by template name. {STRING_FILTER_HELP}"
+    )
     type: str | None = Field(
         default=None, description="Filter by type: 'E' for Editor, 'A' for Advanced"
     )
@@ -30,12 +37,12 @@ class ListInvoiceTemplatesTool(BaseTool):
     input_schema = ListInvoiceTemplatesInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.invoice_templates.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            name=arguments.get("name"),
+            name=to_filter(arguments.get("name")),
             type=arguments.get("type"),
             active=arguments.get("active"),
         )
@@ -57,7 +64,7 @@ class ListEmailTemplatesTool(BaseTool):
     input_schema = ListEmailTemplatesInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.email_templates.list(
             limit=arguments.get("limit"),

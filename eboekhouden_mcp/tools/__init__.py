@@ -1,63 +1,67 @@
 """MCP tools for e-Boekhouden operations."""
 
-from eboekhouden_mcp.tools.base import BaseTool, ToolRegistry
-from eboekhouden_mcp.tools.relations import (
-    ListRelationsTool,
-    GetRelationTool,
-    CreateRelationTool,
-    UpdateRelationTool,
-    DeleteRelationTool,
-)
-from eboekhouden_mcp.tools.invoices import (
-    ListInvoicesTool,
-    GetInvoiceTool,
-    CreateInvoiceTool,
-)
-from eboekhouden_mcp.tools.mutations import (
-    ListMutationsTool,
-    GetMutationTool,
-    CreateMutationTool,
-    ListOutstandingInvoicesTool,
-)
-from eboekhouden_mcp.tools.products import (
-    ListProductsTool,
-    GetProductTool,
-    CreateProductTool,
-    UpdateProductTool,
-    DeleteProductTool,
-    ListProductGroupsTool,
-)
-from eboekhouden_mcp.tools.ledgers import (
-    ListLedgersTool,
-    GetLedgerTool,
-    CreateLedgerTool,
-    UpdateLedgerTool,
-    GetLedgerBalanceTool,
-)
-from eboekhouden_mcp.tools.cost_centers import (
-    ListCostCentersTool,
-    GetCostCenterTool,
-    CreateCostCenterTool,
-    DeleteCostCenterTool,
-)
-from eboekhouden_mcp.tools.members import (
-    ListMembersTool,
-    GetMemberTool,
-    CreateMemberTool,
-    DeleteMemberTool,
-)
+from __future__ import annotations
+
+from pathlib import Path
+
 from eboekhouden_mcp.tools.administration import (
     ListAdministrationsTool,
     ListLinkedAdministrationsTool,
 )
 from eboekhouden_mcp.tools.archive import SendFileToDigitalArchiveTool
+from eboekhouden_mcp.tools.base import BaseTool, ToolRegistry
+from eboekhouden_mcp.tools.cost_centers import (
+    CreateCostCenterTool,
+    DeleteCostCenterTool,
+    GetCostCenterTool,
+    ListCostCentersTool,
+)
+from eboekhouden_mcp.tools.invoices import (
+    CreateInvoiceTool,
+    GetInvoiceTool,
+    ListInvoicesTool,
+)
+from eboekhouden_mcp.tools.ledgers import (
+    CreateLedgerTool,
+    GetLedgerBalancesTool,
+    GetLedgerBalanceTool,
+    GetLedgerTool,
+    ListLedgersTool,
+    UpdateLedgerTool,
+)
+from eboekhouden_mcp.tools.members import (
+    CreateMemberTool,
+    DeleteMemberTool,
+    GetMemberTool,
+    ListMembersTool,
+)
+from eboekhouden_mcp.tools.mutations import (
+    CreateMutationTool,
+    GetMutationTool,
+    ListMutationsTool,
+    ListOutstandingInvoicesTool,
+)
+from eboekhouden_mcp.tools.power import register_power_tools
+from eboekhouden_mcp.tools.products import (
+    CreateProductTool,
+    DeleteProductTool,
+    GetProductTool,
+    ListProductGroupsTool,
+    ListProductsTool,
+    UpdateProductTool,
+)
+from eboekhouden_mcp.tools.relations import (
+    CreateRelationTool,
+    DeleteRelationTool,
+    GetRelationTool,
+    ListRelationsTool,
+    UpdateRelationTool,
+)
 from eboekhouden_mcp.tools.templates import (
-    ListInvoiceTemplatesTool,
     ListEmailTemplatesTool,
+    ListInvoiceTemplatesTool,
 )
 from eboekhouden_mcp.tools.units import ListUnitsTool
-from eboekhouden_mcp.tools.power import register_power_tools
-
 
 WRITE_TOOL_NAMES = frozenset(
     {
@@ -91,7 +95,11 @@ DESTRUCTIVE_TOOL_NAMES = frozenset(
 ARCHIVE_TOOL_NAME = "send_file_to_digital_archive"
 
 
-def register_all_tools(registry: ToolRegistry) -> None:
+def register_all_tools(
+    registry: ToolRegistry,
+    *,
+    archive_root: Path | None = None,
+) -> None:
     """Register all available tools with the registry."""
     # Relations (5 tools)
     registry.register(ListRelationsTool())
@@ -119,12 +127,13 @@ def register_all_tools(registry: ToolRegistry) -> None:
     registry.register(DeleteProductTool())
     registry.register(ListProductGroupsTool())
 
-    # Ledgers (5 tools)
+    # Ledgers (6 tools)
     registry.register(ListLedgersTool())
     registry.register(GetLedgerTool())
     registry.register(CreateLedgerTool())
     registry.register(UpdateLedgerTool())
     registry.register(GetLedgerBalanceTool())
+    registry.register(GetLedgerBalancesTool())
 
     # Cost Centers (4 tools)
     registry.register(ListCostCentersTool())
@@ -150,7 +159,7 @@ def register_all_tools(registry: ToolRegistry) -> None:
     registry.register(ListUnitsTool())
 
     # Digital archive (1 tool)
-    registry.register(SendFileToDigitalArchiveTool())
+    registry.register(SendFileToDigitalArchiveTool(archive_root=archive_root))
 
     # Power tools (12): enriched search, batch detail, reports
     register_power_tools(registry)

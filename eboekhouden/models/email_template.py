@@ -19,5 +19,3 @@ class EmailTemplateListItem(EBoekhoudenModel):
 
 class EmailTemplateList(PaginatedResponse[EmailTemplateListItem]):
     """Paginated list of email templates."""
-
-    pass

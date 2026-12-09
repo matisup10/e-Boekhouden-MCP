@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+from pydantic import ValidationError
+
 from eboekhouden.models.invoice import Invoice, InvoiceItem
 from eboekhouden.models.mutation import Mutation, MutationRow
 from eboekhouden.models.relation import Relation
@@ -9,6 +12,7 @@ from eboekhouden_mcp.tools.power.batch import (
     GetInvoicesBatchTool,
     GetMutationsBatchTool,
     GetRelationsBatchTool,
+    _BatchInput,
 )
 
 
@@ -134,3 +138,20 @@ def test_batch_schema_advertises_integer_array_ids():
     assert ids_schema["type"] == "array"
     assert ids_schema["items"]["type"] == "integer"
     assert "anyOf" not in ids_schema
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"ids": [0]},
+        {"ids": [-5]},
+        {"ids": [True]},
+        {"ids_json": "not-an-int"},
+        {"ids_json": '{"a": 1}'},
+        {"ids_json": "[0]"},
+        {"ids_json": "[true]"},
+    ],
+)
+def test_batch_input_rejects_invalid_ids_and_ids_json(kwargs):
+    with pytest.raises(ValidationError):
+        _BatchInput(**kwargs)

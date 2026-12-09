@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
+from typing_extensions import Self
 
 from eboekhouden.models.enums import MutationType
 from eboekhouden.models.mutation import CreateMutation, CreateMutationRow
 from eboekhouden_mcp.tools.base import BaseTool, PaginatedInput, ToolSchema
+from eboekhouden_mcp.tools.filters import (
+    DATE_FILTER_HELP,
+    INT_FILTER_HELP,
+    STRING_FILTER_HELP,
+    DateFilterArg,
+    IntFilterArg,
+    StringFilterArg,
+    to_filter,
+)
 
 if TYPE_CHECKING:
     from eboekhouden import EBoekhoudenClient
@@ -20,32 +31,42 @@ class ListMutationsInput(PaginatedInput):
 
     type: int | None = Field(
         default=None,
+        ge=1,
+        le=7,
         description="Mutation type (1-7): 1=Invoice received, 2=Invoice sent, 3=Payment received, 4=Payment made, 5=Bank/cash, 6=Deposit, 7=General journal",
     )
-    description: str | None = Field(default=None, description="Filter by description")
-    invoice_number: str | None = Field(
-        default=None, description="Filter by invoice number"
+    id: IntFilterArg | None = Field(
+        default=None, description=f"Filter by mutation ID. {INT_FILTER_HELP}"
     )
-    date: str | None = Field(default=None, description="Filter by date (YYYY-MM-DD)")
+    description: StringFilterArg | None = Field(
+        default=None, description=f"Filter by description. {STRING_FILTER_HELP}"
+    )
+    invoice_number: StringFilterArg | None = Field(
+        default=None, description=f"Filter by invoice number. {STRING_FILTER_HELP}"
+    )
+    date: DateFilterArg | None = Field(
+        default=None, description=f"Filter by date. {DATE_FILTER_HELP}"
+    )
 
 
 class ListMutationsTool(BaseTool):
     """List all mutations (journal entries)."""
 
     name = "list_mutations"
-    description = "List all mutations (journal entries) with optional filters for type, description, invoice number, and date"
+    description = "List all mutations (journal entries) with optional filters for type, ID, description, invoice number, and date. Text, number and date filters support operators (like, not_eq, gt/lt, range)"
     input_schema = ListMutationsInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.mutations.list(
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
             type=arguments.get("type"),
-            description=arguments.get("description"),
-            invoice_number=arguments.get("invoice_number"),
-            date_filter=arguments.get("date"),
+            id_filter=to_filter(arguments.get("id"), "int"),
+            description=to_filter(arguments.get("description")),
+            invoice_number=to_filter(arguments.get("invoice_number")),
+            date_filter=to_filter(arguments.get("date"), "date"),
         )
         return {
             "count": result.count,
@@ -56,7 +77,7 @@ class ListMutationsTool(BaseTool):
 class GetMutationInput(ToolSchema):
     """Input schema for get_mutation tool."""
 
-    id: int = Field(description="Mutation ID")
+    id: int = Field(ge=1, description="Mutation ID")
 
 
 class GetMutationTool(BaseTool):
@@ -67,7 +88,7 @@ class GetMutationTool(BaseTool):
     input_schema = GetMutationInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         mutation = client.mutations.get(arguments["id"])
         return mutation.model_dump()
@@ -92,8 +113,8 @@ class CreateMutationInput(ToolSchema):
     type: Literal["1", "2", "3", "4", "5", "6", "7"] = Field(
         description="Mutation type as string: 1=Invoice received, 2=Invoice sent, 3=Payment received, 4=Payment made, 5=Money received, 6=Money sent, 7=General journal"
     )
-    date: str = Field(description="Mutation date (YYYY-MM-DD)")
-    ledger_id: int = Field(description="Main ledger account ID for the mutation")
+    date: datetime.date = Field(description="Mutation date (YYYY-MM-DD)")
+    ledger_id: int = Field(ge=1, description="Main ledger account ID for the mutation")
     rows: list[MutationRowInput] | MutationRowInput | str | None = Field(
         default=None,
         description="Mutation rows as an array of objects. Also accepts a JSON string containing one row object or an array of row objects.",
@@ -103,23 +124,65 @@ class CreateMutationInput(ToolSchema):
         description="Fallback JSON string containing mutation rows",
     )
     description: str | None = Field(
-        default=None, description="Description (max 50 chars)"
+        default=None, max_length=50, description="Description (max 50 chars)"
     )
     invoice_number: str | None = Field(
-        default=None, description="Invoice number for reference (max 50 chars)"
+        default=None,
+        max_length=50,
+        description="Invoice number for reference (max 50 chars)",
     )
-    relation_id: int | str | None = Field(default=None, description="Relation ID")
+    relation_id: int | None = Field(default=None, ge=1, description="Relation ID")
     term_of_payment: int | None = Field(
         default=None, description="Payment term in days"
     )
-    in_ex_vat: str | None = Field(
+    in_ex_vat: Literal["IN", "EX"] | None = Field(
         default=None, description="'IN' for VAT inclusive, 'EX' for VAT exclusive"
     )
 
     @field_validator("type", mode="before")
     @classmethod
-    def _coerce_type(cls, value: Any) -> str:
+    def _coerce_type(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("type must be a mutation type 1-7")
         return str(value) if isinstance(value, int) else value
+
+    @field_validator("relation_id", mode="before")
+    @classmethod
+    def _coerce_relation_id(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("relation_id must be a positive integer")
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return None
+            return int(text)
+        return value
+
+    @field_validator("rows", mode="before")
+    @classmethod
+    def _parse_rows_input(cls, value: Any) -> Any:
+        if value in (None, "", []):
+            return None
+        if isinstance(value, (str, dict)):
+            return _normalize_mutation_rows(value)
+        return value
+
+    @field_validator("rows")
+    @classmethod
+    def _validate_rows_count(cls, value: Any) -> Any:
+        if isinstance(value, list) and len(value) > 500:
+            raise ValueError("rows must contain at most 500 items")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_rows_json(self) -> Self:
+        if self.rows_json not in (None, ""):
+            parsed = _normalize_mutation_rows(self.rows_json) or []
+            if len(parsed) > 500:
+                raise ValueError("rows_json must contain at most 500 items")
+            for row in parsed:
+                MutationRowInput.model_validate(row)
+        return self
 
 
 class CreateMutationTool(BaseTool):
@@ -227,7 +290,7 @@ class CreateMutationTool(BaseTool):
         }
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         # Convert row dicts to CreateMutationRow models if provided
         rows = None
@@ -250,9 +313,15 @@ class CreateMutationTool(BaseTool):
                     )
                 )
 
+        raw_date = arguments["date"]
+        mutation_date = (
+            raw_date
+            if isinstance(raw_date, datetime.date)
+            else datetime.date.fromisoformat(str(raw_date))
+        )
         mutation_data = CreateMutation(
             type=MutationType(str(arguments["type"])),
-            date=arguments["date"],
+            date=mutation_date,
             ledger_id=arguments["ledger_id"],
             rows=rows,
             description=arguments.get("description"),
@@ -295,11 +364,11 @@ def _normalize_mutation_rows(rows: Any) -> list[dict[str, Any]] | None:
 class ListOutstandingInvoicesInput(PaginatedInput):
     """Input schema for list_outstanding_invoices tool."""
 
-    cred_deb: str = Field(
+    cred_deb: Literal["C", "D"] = Field(
         description="'C' for creditors (bills to pay) or 'D' for debtors (invoices to receive)"
     )
-    invoice_number: str | None = Field(
-        default=None, description="Filter by invoice number"
+    invoice_number: StringFilterArg | None = Field(
+        default=None, description=f"Filter by invoice number. {STRING_FILTER_HELP}"
     )
 
 
@@ -311,13 +380,13 @@ class ListOutstandingInvoicesTool(BaseTool):
     input_schema = ListOutstandingInvoicesInput
 
     async def execute(
-        self, client: "EBoekhoudenClient", arguments: dict[str, Any]
+        self, client: EBoekhoudenClient, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         result = client.mutations.list_outstanding(
             cred_deb=arguments["cred_deb"],
             limit=arguments.get("limit"),
             offset=arguments.get("offset"),
-            invoice_number=arguments.get("invoice_number"),
+            invoice_number=to_filter(arguments.get("invoice_number")),
         )
         return {
             "count": result.count,

@@ -71,7 +71,7 @@ class EBoekhoudenClient:
             config_values["api_url"] = api_url
         if source:
             config_values["source"] = _normalize_session_source(source)
-        if session_refresh_buffer:
+        if session_refresh_buffer is not None:
             config_values["session_refresh_buffer"] = session_refresh_buffer
         self._config = EBoekhoudenConfig(**config_values)
         self._config.source = _normalize_session_source(self._config.source)

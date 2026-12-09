@@ -73,8 +73,8 @@ use `httpx.MockTransport`; tool tests should use small fake services.
 
 ## Release flow
 
-Version values currently live in `pyproject.toml`, `eboekhouden_mcp/__init__.py`,
-`eboekhouden_mcp/config.py`, `eboekhouden_mcp/server.py`, and
-`eboekhouden/__init__.py`; update them together. Run `make check`, create the
+The canonical package version lives in `pyproject.toml` and is read at runtime
+via `importlib.metadata` (keep the fallback in `eboekhouden_mcp/_version.py` and
+`eboekhouden/__init__.py` aligned when bumping). Run `make check`, create the
 GitHub release, and the release workflow will build, validate, and attach the
 wheel and source distribution.

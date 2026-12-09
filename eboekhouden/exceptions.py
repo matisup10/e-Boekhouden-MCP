@@ -21,13 +21,9 @@ class EBoekhoudenError(Exception):
 class AuthenticationError(EBoekhoudenError):
     """Raised when authentication fails."""
 
-    pass
-
 
 class SessionExpiredError(AuthenticationError):
     """Raised when the session token has expired."""
-
-    pass
 
 
 class APIError(EBoekhoudenError):

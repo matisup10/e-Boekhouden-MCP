@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import datetime
-from typing import Generator
+from collections.abc import Generator
 
 from eboekhouden.filters import Filter
 from eboekhouden.models.invoice import (
-    CreateInvoice,
     CreatedInvoice,
+    CreateInvoice,
     Invoice,
     InvoiceList,
     InvoiceListItem,

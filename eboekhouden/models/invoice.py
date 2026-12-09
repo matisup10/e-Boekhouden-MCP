@@ -164,5 +164,3 @@ class CreatedInvoice(EBoekhoudenModel):
 
 class InvoiceList(PaginatedResponse[InvoiceListItem]):
     """Paginated list of invoices."""
-
-    pass

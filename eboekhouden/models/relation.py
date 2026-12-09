@@ -153,8 +153,6 @@ class CreateRelation(EBoekhoudenModel):
 class PatchRelation(CreateRelation):
     """Model for updating a relation (same fields as create, all optional except name)."""
 
-    pass
-
 
 class CreatedRelation(EBoekhoudenModel):
     """Response from creating a relation."""
@@ -165,5 +163,3 @@ class CreatedRelation(EBoekhoudenModel):
 
 class RelationList(PaginatedResponse[RelationListItem]):
     """Paginated list of relations."""
-
-    pass

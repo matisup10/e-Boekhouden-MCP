@@ -37,6 +37,10 @@ class LedgerBalance(EBoekhoudenModel):
     balance: Decimal
 
 
+class LedgerBalanceList(PaginatedResponse[LedgerBalance]):
+    """Balances of all ledgers (``GET /v1/ledger/balances``)."""
+
+
 class CreateLedger(EBoekhoudenModel):
     """Model for creating a ledger."""
 
@@ -57,5 +61,3 @@ class PatchLedger(EBoekhoudenModel):
 
 class LedgerList(PaginatedResponse[LedgerListItem]):
     """Paginated list of ledgers."""
-
-    pass

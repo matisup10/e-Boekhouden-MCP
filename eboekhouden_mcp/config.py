@@ -8,6 +8,7 @@ from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing_extensions import Self
 
+from eboekhouden_mcp._version import __version__
 
 OFFICIAL_API_HOST = "api.e-boekhouden.nl"
 
@@ -29,7 +30,7 @@ class MCPConfig(BaseSettings):
 
     # MCP server settings
     server_name: str = "eboekhouden"
-    server_version: str = "0.2.0"
+    server_version: str = __version__
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "WARNING"
     enable_write_tools: bool = False
     enable_archive_tool: bool = False

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import datetime
-from typing import Generator
+from collections.abc import Generator
 
 from eboekhouden.filters import Filter
 from eboekhouden.models.ledger import (
     CreateLedger,
     Ledger,
     LedgerBalance,
+    LedgerBalanceList,
     LedgerList,
     LedgerListItem,
     PatchLedger,
@@ -110,6 +111,34 @@ class LedgerService(BaseService):
 
         response = self._get(f"/v1/ledger/{id}/balance", params or None)
         return LedgerBalance.model_validate(response.json())
+
+    def get_balances(
+        self,
+        *,
+        cost_center_id: int | None = None,
+        from_date: datetime.date | None = None,
+        to_date: datetime.date | None = None,
+    ) -> LedgerBalanceList:
+        """Get the balances of all ledgers in one call.
+
+        Args:
+            cost_center_id: Filter by cost center
+            from_date: Start date; the result is then the movement over the period
+            to_date: Balance at this date (inclusive)
+
+        Returns:
+            Balances (code, type, balance) for every ledger
+        """
+        params = {}
+        if cost_center_id is not None:
+            params["costCenterId"] = str(cost_center_id)
+        if from_date is not None:
+            params["from"] = from_date.isoformat()
+        if to_date is not None:
+            params["to"] = to_date.isoformat()
+
+        response = self._get("/v1/ledger/balances", params or None)
+        return LedgerBalanceList.model_validate(response.json())
 
     def iter_all(
         self, limit: int = 100, **kwargs

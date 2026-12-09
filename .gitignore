@@ -29,3 +29,4 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+*.bak

@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
@@ -14,8 +14,8 @@ from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import SecretStr, ValidationError
 
 from eboekhouden import EBoekhoudenClient, EBoekhoudenConfig
-from eboekhouden.exceptions import EBoekhoudenError
-
+from eboekhouden.exceptions import APIError, EBoekhoudenError
+from eboekhouden_mcp._version import __version__
 from eboekhouden_mcp.config import MCPConfig
 from eboekhouden_mcp.tools import (
     ARCHIVE_TOOL_NAME,
@@ -59,7 +59,7 @@ class EBoekhoudenMCPServer:
         self._client: EBoekhoudenClient | None = None
 
         # Register all tools
-        register_all_tools(self.registry)
+        register_all_tools(self.registry, archive_root=config.archive_root)
 
         # Create SDK config
         self._sdk_config = EBoekhoudenConfig(
@@ -88,8 +88,13 @@ class EBoekhoudenMCPServer:
 
         try:
             yield self._client
+        except APIError as exc:
+            if exc.status_code >= 500 and self._client is not None:
+                self._client.close()
+                self._client = None
+            raise
         except Exception:
-            # On error, close and reset client
+            # On transport, auth, or unexpected errors, close and reset client
             if self._client is not None:
                 self._client.close()
                 self._client = None
@@ -223,6 +228,8 @@ def create_server(config: MCPConfig | None = None) -> Server:
         try:
             async with mcp_server.get_client() as client:
                 result = await tool.execute(client, execution_arguments)
+                if isinstance(result, dict) and result.get("error"):
+                    return _error_result(result)
                 return [
                     TextContent(
                         type="text",
@@ -272,7 +279,9 @@ def main() -> None:
         action="store_true",
         help="validate configuration without connecting to e-Boekhouden",
     )
-    parser.add_argument("--version", action="version", version="%(prog)s 0.2.0")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
+    )
     args = parser.parse_args()
 
     try:

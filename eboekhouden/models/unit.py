@@ -14,5 +14,3 @@ class Unit(EBoekhoudenModel):
 
 class UnitList(PaginatedResponse[Unit]):
     """Paginated list of units."""
-
-    pass
