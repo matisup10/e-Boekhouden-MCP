@@ -107,7 +107,10 @@ def _run_search_relations(
         items = [_dump(c, verbose) for c in candidates[:max_details]]
         truncated = total > max_details or total >= scan_limit
         return capped_result(
-            items, truncated, total, hint="Raise max_details or narrow filters."
+            items,
+            truncated,
+            total,
+            hint="Raise max_details/scan_limit or narrow filters.",
         )
 
     selected = candidates[:max_details]
@@ -117,7 +120,7 @@ def _run_search_relations(
         items,
         truncated,
         total,
-        hint="More matches than max_details; narrow name/city or raise max_details.",
+        hint="More matches than returned; narrow filters or raise max_details/scan_limit.",
     )
 
 

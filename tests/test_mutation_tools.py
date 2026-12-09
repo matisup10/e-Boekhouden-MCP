@@ -6,8 +6,9 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
-from eboekhouden_mcp.tools.mutations import CreateMutationTool
+from eboekhouden_mcp.tools.mutations import CreateMutationInput, CreateMutationTool
 
 
 def test_create_mutation_schema_advertises_type_as_string_enum():
@@ -119,3 +120,30 @@ async def test_create_mutation_accepts_json_string_rows(rows):
     assert client.mutations.created.rows[0].vat_code == "BU_EU_INK"
     assert client.mutations.created.rows[0].amount == 180.0
     assert client.mutations.created.relation_id == 65776712
+
+
+def test_create_mutation_input_validates_stringified_rows_and_rows_json():
+    validated = CreateMutationInput(
+        type="1",
+        date="2026-04-05",
+        ledger_id=1600,
+        rows='[{"vat_code": "GEEN", "amount": 10.0}]',
+    )
+    assert validated.rows is not None
+    assert len(validated.rows) == 1
+
+    with pytest.raises(ValidationError):
+        CreateMutationInput(
+            type="1",
+            date="2026-04-05",
+            ledger_id=1600,
+            rows='[{"amount": 10.0}]',  # missing vat_code
+        )
+
+    with pytest.raises(ValidationError):
+        CreateMutationInput(
+            type="1",
+            date="2026-04-05",
+            ledger_id=1600,
+            rows_json="{bad json",
+        )

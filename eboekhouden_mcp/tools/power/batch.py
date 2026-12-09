@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from eboekhouden_mcp.tools.base import BaseTool, ToolSchema
 from eboekhouden_mcp.tools.power._helpers import capped_result, compact, hydrate
@@ -28,6 +28,8 @@ def _normalize_ids(raw: Any) -> list[int]:
     """Accept a list, a JSON array string, or a comma/space separated string."""
     if raw in (None, "", []):
         return []
+    if isinstance(raw, bool):
+        raise ValueError("ids must be an array of positive integers")
     if isinstance(raw, int):
         return [raw]
     if isinstance(raw, str):
@@ -37,13 +39,20 @@ def _normalize_ids(raw: Any) -> list[int]:
         except json.JSONDecodeError:
             parsed = [part for part in re.split(r"[,\s]+", text) if part]
         raw = parsed
+    if isinstance(raw, bool):
+        raise ValueError("ids must be an array of positive integers")
     if isinstance(raw, int):
         raw = [raw]
     if not isinstance(raw, list):
         raise ValueError(
             "ids must be an array of integers or a JSON/comma string of integers"
         )
-    return [int(value) for value in raw]
+    result: list[int] = []
+    for value in raw:
+        if isinstance(value, bool):
+            raise ValueError("ids must contain positive integers, not booleans")
+        result.append(int(value))
+    return result
 
 
 def _run_batch(
@@ -116,6 +125,36 @@ class _BatchInput(ToolSchema):
     verbose: bool = Field(
         default=False, description="Return raw JSON instead of compact output"
     )
+
+    @field_validator("ids", mode="before")
+    @classmethod
+    def _validate_ids_items(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, list):
+            for item in value:
+                if isinstance(item, bool):
+                    raise ValueError("ids must contain positive integers")
+        return value
+
+    @field_validator("ids")
+    @classmethod
+    def _validate_ids_positive(cls, value: list[int] | None) -> list[int] | None:
+        if value is not None and any(item < 1 for item in value):
+            raise ValueError("all ids must be >= 1")
+        return value
+
+    @field_validator("ids_json")
+    @classmethod
+    def _validate_ids_json(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return value
+        parsed = _normalize_ids(value)
+        if len(parsed) > 2000:
+            raise ValueError("ids_json must contain at most 2000 ids")
+        if any(item < 1 for item in parsed):
+            raise ValueError("all ids in ids_json must be >= 1")
+        return value
 
 
 class GetMutationsBatchTool(BaseTool):

@@ -57,7 +57,9 @@ class SendFileToDigitalArchiveTool(BaseTool):
     input_schema = SendFileToDigitalArchiveInput
 
     def __init__(self, archive_root: Path | None = None) -> None:
-        self._archive_root = archive_root
+        self._archive_root = (
+            archive_root.expanduser().resolve() if archive_root is not None else None
+        )
 
     async def execute(
         self, client: EBoekhoudenClient, arguments: dict[str, Any]

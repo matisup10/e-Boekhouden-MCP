@@ -6,7 +6,8 @@ import datetime
 import json
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
+from typing_extensions import Self
 
 from eboekhouden.models.enums import MutationType
 from eboekhouden.models.mutation import CreateMutation, CreateMutationRow
@@ -157,12 +158,31 @@ class CreateMutationInput(ToolSchema):
             return int(text)
         return value
 
+    @field_validator("rows", mode="before")
+    @classmethod
+    def _parse_rows_input(cls, value: Any) -> Any:
+        if value in (None, "", []):
+            return None
+        if isinstance(value, (str, dict)):
+            return _normalize_mutation_rows(value)
+        return value
+
     @field_validator("rows")
     @classmethod
     def _validate_rows_count(cls, value: Any) -> Any:
         if isinstance(value, list) and len(value) > 500:
             raise ValueError("rows must contain at most 500 items")
         return value
+
+    @model_validator(mode="after")
+    def _validate_rows_json(self) -> Self:
+        if self.rows_json not in (None, ""):
+            parsed = _normalize_mutation_rows(self.rows_json) or []
+            if len(parsed) > 500:
+                raise ValueError("rows_json must contain at most 500 items")
+            for row in parsed:
+                MutationRowInput.model_validate(row)
+        return self
 
 
 class CreateMutationTool(BaseTool):

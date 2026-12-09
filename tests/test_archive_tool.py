@@ -173,3 +173,36 @@ async def test_archive_tool_uses_injected_archive_root(tmp_path, monkeypatch):
 
     assert result["sent"] is False
     assert "Missing archive/Graph configuration" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_archive_tool_resolves_symlinked_injected_archive_root(
+    tmp_path, monkeypatch
+):
+    """Symlinked archive_root should match resolved file paths inside it."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("EBOEKHOUDEN_MCP_ARCHIVE_ROOT", raising=False)
+    for key in (
+        "EBOEKHOUDEN_ARCHIVE_EMAIL",
+        "MS_GRAPH_TENANT_ID",
+        "MS_GRAPH_CLIENT_ID",
+        "MS_GRAPH_CLIENT_SECRET",
+        "MS_GRAPH_SEND_FROM_USER",
+        "MS_GRAPH_MAILBOX_USER",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    link_dir = tmp_path / "link"
+    link_dir.symlink_to(real_dir)
+    file_path = real_dir / "invoice.pdf"
+    file_path.write_bytes(b"%PDF test")
+
+    result = await SendFileToDigitalArchiveTool(archive_root=link_dir).execute(
+        client=None,
+        arguments={"file_path": str(file_path)},
+    )
+
+    assert result["sent"] is False
+    assert "Missing archive/Graph configuration" in result["error"]
